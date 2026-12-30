@@ -89,7 +89,7 @@ function CodeBlock({ code, lang }) {
   };
 
   return (
-    <div className="relative my-2.5 overflow-hidden rounded-lg border border-border bg-[#030712] font-mono text-[12px]">
+    <div className="relative my-2.5 overflow-hidden rounded-lg border border-border bg-[#f5f3ef] font-mono text-[12px]">
       <div className="flex items-center justify-between border-b border-border/40 bg-muted/40 px-3 py-1 text-[11px] text-muted-foreground">
         <span>{lang || 'code'}</span>
         <button
@@ -101,7 +101,7 @@ function CodeBlock({ code, lang }) {
           <span>{copied ? 'Copied' : 'Copy'}</span>
         </button>
       </div>
-      <pre className="overflow-x-auto p-3 text-slate-200">
+      <pre className="overflow-x-auto p-3 text-stone-900">
         <code>{code}</code>
       </pre>
     </div>
@@ -132,7 +132,7 @@ function renderInline(text, sources = []) {
             target="_blank"
             rel="noopener noreferrer"
             className="citation-link"
-            title={`Verified official source: ${targetUrl}`}
+            title={`Retrieved source: ${targetUrl}`}
           >
             [{num}]
           </a>
@@ -144,7 +144,7 @@ function renderInline(text, sources = []) {
       );
     } else if (token.startsWith('`') && token.endsWith('`')) {
       elements.push(
-        <code key={match.index} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11.5px] text-sky-400">
+        <code key={match.index} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11.5px] text-stone-900">
           {token.slice(1, -1)}
         </code>
       );

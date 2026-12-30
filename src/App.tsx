@@ -70,9 +70,9 @@ interface UserProfile {
 }
 
 const DEFAULT_PROFILE: UserProfile = {
-  name: 'Emerson Sterling',
-  email: 'sterlingr@gmail.com',
-  avatarText: 'ES'
+  name: 'Guest',
+  email: '',
+  avatarText: 'G'
 };
 
 const INITIAL_HISTORY: ChatSession[] = [
@@ -339,9 +339,7 @@ function getDynamicBranches(question: string): ReasoningBranch[] {
 }
 
 export function App() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [selectedModel, setSelectedModel] = useState('ask-olake · Gemma 4');
-  const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
 
   // History & current active conversation
@@ -350,7 +348,7 @@ export function App() {
       const saved = localStorage.getItem('ask_olake_chat_history');
       if (saved) return JSON.parse(saved);
     } catch {}
-    return INITIAL_HISTORY;
+    return [];
   });
 
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -409,7 +407,7 @@ export function App() {
 
     const userMsgId = `user-${Date.now()}`;
     const assistantMsgId = `assistant-${Date.now()}`;
-    const dynamicBranches = getDynamicBranches(q);
+
 
     const newUserMsg: ChatMessage = {
       id: userMsgId,
@@ -422,16 +420,15 @@ export function App() {
     setMessages(newMessages);
 
     setIsResearching(true);
-    setResearchStage('Scanning 2,454 OLake documentation chunks...');
-    setActiveBranches(dynamicBranches.map(b => ({ ...b, score: Math.round((b.score || 85) * 0.45) })));
+    setResearchStage('Searching the indexed OLake documentation…');
+    setActiveBranches([]);
 
     const stageTimer1 = setTimeout(() => {
-      setResearchStage(`Cross-referencing ${dynamicBranches[0]?.title || 'OLake specifications'}...`);
-      setActiveBranches(dynamicBranches);
+      setResearchStage('Waiting for retrieved evidence…');
     }, 380);
 
     const stageTimer2 = setTimeout(() => {
-      setResearchStage('Synthesizing verified documentation answer with citations...');
+      setResearchStage('Waiting for the documentation assistant…');
     }, 780);
 
     try {
@@ -442,17 +439,16 @@ export function App() {
       });
 
       const data = await response.json();
+      if (!response.ok || typeof data.answer !== 'string' || !data.answer.trim()) throw new Error('Answer unavailable');
 
-      const returnedBranches = (Array.isArray(data.branches) && data.branches.length > 0)
-        ? data.branches
-        : dynamicBranches;
+      const returnedBranches = Array.isArray(data.branches) ? data.branches : [];
 
       const newAssistantMsg: ChatMessage = {
         id: assistantMsgId,
         sender: 'assistant',
         text: (data.answer || '').replace(/#+/g, ''),
         branches: deeperResearchActive ? returnedBranches : undefined,
-        sources: (Array.isArray(data.sources) && data.sources.length > 0) ? data.sources : ['https://olake.io/docs'],
+        sources: Array.isArray(data.sources) ? data.sources : [],
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
 
@@ -487,18 +483,14 @@ export function App() {
         }
       });
     } catch {
-      // Prototype fallback with grounded answer and zero errors
-      const fallbackBranches = dynamicBranches;
+      // An unavailable backend is not evidence: do not present canned guidance as verified.
+      const fallbackBranches: ReasoningBranch[] = [];
       const fallbackMsg: ChatMessage = {
         id: assistantMsgId,
         sender: 'assistant',
-        text: `Verified Documentation Answer:\n\nOLake supports real-time CDC replication into Apache Iceberg tables with verified sources [1].\n\n- PostgreSQL Connector [1]: Native pgoutput logical replication engine supporting Full Refresh, Full Refresh + CDC, and CDC Only.\n- Iceberg Catalogs [2]: REST catalog, AWS Glue, and Hive Metastore with automated schema evolution.\n- Fusion Compaction [3]: Automated Lite, Medium, and Full modes with file fragmentation optimization.\n\nAll responses are grounded in 2,454 indexed chunks.`,
-        branches: deeperResearchActive ? fallbackBranches : undefined,
-        sources: [
-          'https://olake.io/docs/connectors/postgres',
-          'https://olake.io/docs/writers/iceberg/catalog/rest',
-          'https://olake.io/docs/fusion/compaction/types-of-compaction'
-        ],
+        text: 'The documentation assistant could not complete this request. No verified answer is available right now. Please try again, or consult the official OLake documentation.',
+        branches: [],
+        sources: [],
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
 
@@ -611,11 +603,11 @@ export function App() {
   const olderHistory = historyList.filter(h => h.dateGroup === '7 DAYS');
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-white text-zinc-900 font-sans select-none">
+    <div className="flex h-dvh w-full overflow-hidden bg-white text-zinc-900 font-sans">
       
       {/* ================= LEFT SIDEBAR (FILLS ENTIRE HEIGHT) ================= */}
       {sidebarOpen && (
-        <aside className="flex w-[260px] shrink-0 flex-col justify-between border-r border-zinc-100 bg-white p-4 h-full">
+        <aside className="absolute inset-y-0 left-0 z-40 flex w-[260px] max-w-[85vw] shrink-0 flex-col justify-between border-r border-zinc-200 bg-white p-4 h-full shadow-lg md:static md:shadow-none">
           {/* Top Brand & Actions */}
           <div className="flex flex-col min-h-0">
             {/* Header: ask-olake */}
@@ -813,10 +805,10 @@ export function App() {
       )}
 
       {/* ================= RIGHT MAIN WORKSPACE (FULL SCREEN) ================= */}
-      <section className="flex flex-1 flex-col overflow-hidden bg-white h-full">
+      <section className="flex min-w-0 flex-1 flex-col overflow-hidden bg-white h-full">
         
         {/* Top Header Bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between px-6 border-b border-zinc-100">
+        <header className="flex h-14 shrink-0 items-center justify-between px-3 sm:px-6 border-b border-zinc-200">
           {/* Left: Model selector pill + Sidebar Expand Button */}
           <div className="flex items-center gap-2.5">
             {!sidebarOpen && (
@@ -830,71 +822,8 @@ export function App() {
               </button>
             )}
 
-            {/* Model Dropdown Pill */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
-                className="flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 shadow-2xs transition-colors hover:bg-zinc-50"
-              >
-                <div className="flex size-3.5 items-center justify-center rounded-full bg-purple-100 text-purple-600">
-                  <Sparkles className="size-2.5" />
-                </div>
-                <span>{selectedModel}</span>
-                <ChevronDown className="size-3 text-zinc-400" />
-              </button>
-
-              {isModelDropdownOpen && (
-                <div className="absolute left-0 mt-1.5 w-60 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg z-50">
-                  <div className="px-2 py-1 text-[9px] font-semibold text-zinc-400 uppercase">
-                    Supported Models
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => { setSelectedModel('ask-olake · Gemma 4'); setIsModelDropdownOpen(false); }}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-700 hover:bg-purple-50 hover:text-purple-700"
-                  >
-                    <div>
-                      <div className="font-medium">Google Gemma 4 (Local/Edge)</div>
-                      <div className="text-[10px] text-zinc-400">On-device / local fast reasoning</div>
-                    </div>
-                    {selectedModel.includes('Gemma') && <Check className="size-3 text-purple-600" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setSelectedModel('ask-olake · DeepSeek'); setIsModelDropdownOpen(false); }}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-700 hover:bg-purple-50 hover:text-purple-700"
-                  >
-                    <div>
-                      <div className="font-medium">DeepSeek V4.1 Flash</div>
-                      <div className="text-[10px] text-zinc-400">OpenRouter approved model</div>
-                    </div>
-                    {selectedModel.includes('DeepSeek') && <Check className="size-3 text-purple-600" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setSelectedModel('ask-olake · GLM-4.7'); setIsModelDropdownOpen(false); }}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-700 hover:bg-purple-50 hover:text-purple-700"
-                  >
-                    <div>
-                      <div className="font-medium">GLM-4.7 Flash (Primary)</div>
-                      <div className="text-[10px] text-zinc-400">Zhipu AI high-throughput</div>
-                    </div>
-                    {selectedModel.includes('GLM') && <Check className="size-3 text-purple-600" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setSelectedModel('ask-olake · Gemini'); setIsModelDropdownOpen(false); }}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-700 hover:bg-purple-50 hover:text-purple-700"
-                  >
-                    <div>
-                      <div className="font-medium">Gemini 2.5 Flash Lite</div>
-                      <div className="text-[10px] text-zinc-400">Google high-speed reasoning</div>
-                    </div>
-                    {selectedModel.includes('Gemini') && <Check className="size-3 text-purple-600" />}
-                  </button>
-                </div>
-              )}
+            <div className="rounded-md border border-zinc-200 px-3 py-2 text-xs font-semibold text-zinc-700">
+              OLake documentation assistant
             </div>
           </div>
 
@@ -1081,42 +1010,42 @@ export function App() {
 
                 {/* 3 Action Cards (Exact Screenshot Representation) */}
                 <div className="mt-6 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-                  {/* Card 1: Synthesize Data */}
+                  {/* Card 1: PostgreSQL sync modes */}
                   <button
                     type="button"
                     onClick={() => handleAsk("Which sync modes are documented for PostgreSQL in OLake?")}
                     className="group rounded-2xl border border-zinc-200/80 bg-white p-3.5 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md"
                   >
                     <PieChart className="mb-2 size-4 text-zinc-400 group-hover:text-purple-600 transition-colors" />
-                    <div className="text-xs font-semibold text-zinc-800">Synthesize Data</div>
+                    <div className="text-xs font-semibold text-zinc-800">PostgreSQL sync modes</div>
                     <div className="mt-1 text-[11px] leading-snug text-zinc-500">
-                      Turn my meeting notes into 5 key bullet points for the team.
+                      Find the documented CDC and refresh modes for PostgreSQL.
                     </div>
                   </button>
 
-                  {/* Card 2: Creative Brainstorm */}
+                  {/* Card 2: Iceberg REST catalogs */}
                   <button
                     type="button"
                     onClick={() => handleAsk("How does OLake configure an Iceberg REST catalog?")}
                     className="group rounded-2xl border border-zinc-200/80 bg-white p-3.5 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md"
                   >
                     <Lightbulb className="mb-2 size-4 text-zinc-400 group-hover:text-purple-600 transition-colors" />
-                    <div className="text-xs font-semibold text-zinc-800">Creative Brainstorm</div>
+                    <div className="text-xs font-semibold text-zinc-800">Iceberg REST catalogs</div>
                     <div className="mt-1 text-[11px] leading-snug text-zinc-500">
-                      Generate 3 taglines for a new sustainable fashion brand.
+                      Understand the documented Iceberg catalog setup.
                     </div>
                   </button>
 
-                  {/* Card 3: Check Facts */}
+                  {/* Card 3: Fusion compaction */}
                   <button
                     type="button"
                     onClick={() => handleAsk("What are the three types of compaction in OLake Fusion and their differences?")}
                     className="group rounded-2xl border border-zinc-200/80 bg-white p-3.5 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md"
                   >
                     <Hammer className="mb-2 size-4 text-zinc-400 group-hover:text-purple-600 transition-colors" />
-                    <div className="text-xs font-semibold text-zinc-800">Check Facts</div>
+                    <div className="text-xs font-semibold text-zinc-800">Fusion compaction</div>
                     <div className="mt-1 text-[11px] leading-snug text-zinc-500">
-                      Compare key differences between GDPR and CCPA.
+                      Compare Lite, Medium and Full compaction options.
                     </div>
                   </button>
                 </div>
