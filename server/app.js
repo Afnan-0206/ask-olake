@@ -273,7 +273,7 @@ export function createApp(options = {}) {
       const completion = await provider.generateCompletion(messages, { max_tokens: 500 });
 
       // 7. Validate citations and format output
-      const validated = validateAndFormatResponse(completion.content, candidateChunks);
+      const validated = validateAndFormatResponse(completion?.content, candidateChunks);
 
       const durationMs = Date.now() - startTime;
       console.log(`[Ask API] Responded in ${durationMs}ms with ${validated.sources.length} sources.`);

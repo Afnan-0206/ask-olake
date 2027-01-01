@@ -93,3 +93,36 @@ test('Citations: Returns standard abstention when model signals lack of evidence
   assert.strictEqual(formatted.answer, ABSTENTION_MESSAGE);
   assert.deepStrictEqual(formatted.sources, []);
 });
+
+test('Citations: reject bibliography-only, unsupported sentence and inconsistent source lists', () => {
+  for (const [answer, cited_sources] of [
+    ['Unsupported claim.', ['S1']],
+    ['Documented claim [S1]. Unsupported claim.', ['S1']],
+    ['Documented claim [S1]. Unsupported claim [S99].', ['S1', 'S99']],
+    ['Documented claim [S1].', ['S1', 'S2']],
+    ['Documented claim [S1].', []],
+    ['Documented claim [S1]. [1]', ['S1']]
+  ]) {
+    assert.deepEqual(validateAndFormatResponse(JSON.stringify({ answer, cited_sources }), mockChunks), { answer: ABSTENTION_MESSAGE, sources: [] });
+  }
+});
+
+test('Citations: malformed JSON and wrong field types abstain without throwing', () => {
+  for (const raw of ['null', '{}', '{bad', '{"answer":42,"cited_sources":[]}', '{"answer":"Test [S1].","cited_sources":"S1"}']) {
+    assert.deepEqual(validateAndFormatResponse(raw, mockChunks), { answer: ABSTENTION_MESSAGE, sources: [] });
+  }
+});
+
+test('Citations: reject a retrieved URL outside the approved corpus', () => {
+  const raw = JSON.stringify({ answer: 'Claim [S1].', cited_sources: ['S1'] });
+  assert.deepEqual(validateAndFormatResponse(raw, [{ url: 'https://example.com' }]), { answer: ABSTENTION_MESSAGE, sources: [] });
+});
+
+test('Offline excerpts do not assert canned production guarantees', async () => {
+  const { synthesizeDocumentationAnswer } = await import('../server/synthesis.js');
+  const answer = synthesizeDocumentationAnswer('test', [{...mockChunks[0], text: 'Synthetic source excerpt.'}]);
+  assert.match(answer.answer, /Model unavailable/);
+  assert.match(answer.answer, /Synthetic source excerpt/);
+  assert.doesNotMatch(answer.answer, /exactly-once|Fusion table maintenance/);
+  assert.deepEqual(answer.sources, [mockChunks[0].url]);
+});

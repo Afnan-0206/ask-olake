@@ -5,7 +5,7 @@ import { RetrievalEngine } from '../server/retrieval.js';
 import { OpenRouterProvider } from '../server/provider.js';
 import { ABSTENTION_MESSAGE } from '../server/citations.js';
 
-function createTestServer() {
+function createTestServer(modelResponse) {
   const mockChunks = [
     {
       chunk_id: 'c1',
@@ -33,7 +33,7 @@ function createTestServer() {
         choices: [
           {
             message: {
-              content: JSON.stringify({
+              content: modelResponse ?? JSON.stringify({
                 answer: 'OLake supports Full Refresh and CDC modes [S1].',
                 cited_sources: ['S1']
               })
@@ -307,4 +307,13 @@ test('API: /embed and /demo routes set CSP frame-ancestors header for iframe emb
   const resDemo = await request(app, 'GET', '/demo');
   assert.ok(resDemo.headers['content-security-policy']?.includes('frame-ancestors *'));
   assert.strictEqual(resDemo.headers['x-frame-options'], undefined);
+});
+
+test('API: malformed or inconsistent provider response abstains with the same answer/source contract', async () => {
+  for (const modelResponse of ['null', '{"answer":42,"cited_sources":[]}', '{"answer":"Claim [S1]. Unsupported command.","cited_sources":["S1"]}']) {
+    const res = await request(createTestServer(modelResponse), 'POST', '/ask', { question: 'Which sync modes are documented for PostgreSQL?' });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.answer, ABSTENTION_MESSAGE);
+    assert.deepEqual(res.body.sources, []);
+  }
 });

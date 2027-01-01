@@ -2,7 +2,7 @@
 
 > **Your source-backed technical guide to OLake.**
 
-Ask OLake is a fast, citation-first AI assistant built to answer technical questions about **OLake** using official documentation and approved open-source repositories. The service attempts to answer from indexed official documents and attaches clickable references when available. Each reference should be checked against the cited claim.
+Ask OLake is a fast, citation-first AI assistant built to answer technical questions about **OLake** using official documentation and approved open-source repositories. The service attempts to answer from indexed official documents and attaches clickable references when available. Each reference should be checked against the cited claim. Model responses must provide valid inline citation markers for every sentence or line; the server abstains if the JSON, markers or source list is inconsistent. This checks structural citation coverage, not whether the source semantically proves the claim. Without a model, the response shows labeled retrieved excerpts rather than an inferred answer.
 
 ---
 
