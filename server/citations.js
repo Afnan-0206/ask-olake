@@ -19,7 +19,7 @@ NON-NEGOTIABLE RULES:
      * Important connector-specific qualifications and caveats.
      * Necessary next steps only when documented in the evidence.
 3. CITATION REQUIREMENT:
-   Every factual technical claim must include an inline citation marker using the provided source IDs, such as [S1] or [S2].
+   Write each technical sentence or list item with its own inline citation marker(s) before the closing punctuation, such as [S1] or [S2]. The cited_sources array must exactly match the inline source IDs. Do not include bare URLs, code fences, or uncited headings; use inline code as needed.
    Only cite sources that directly support the specific statement.
 4. ABSTENTION & PARTIAL EVIDENCE:
    - If the provided evidence does not adequately or directly answer the question, or if the requested system/feature is unsupported, you MUST return:
@@ -62,120 +62,58 @@ ${evidenceText}
 Respond strictly in the required JSON format with inline [S1], [S2] markers and the cited_sources array.`;
 }
 
-export function validateAndFormatResponse(rawModelOutput, chunks) {
-  if (!rawModelOutput || typeof rawModelOutput !== 'string') {
-    return {
-      answer: ABSTENTION_MESSAGE,
-      sources: []
-    };
-  }
-
-  let parsed = null;
-  // Try parsing direct JSON
+export function isCorpusUrl(value) {
+  if (typeof value !== 'string') return false;
   try {
-    parsed = JSON.parse(rawModelOutput);
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password &&
+      (url.hostname === 'olake.io' ||
+        (url.hostname === 'github.com' && /^\/datazip-inc\//i.test(url.pathname)));
   } catch {
-    // Try extracting JSON from markdown code block or braces
-    const jsonMatch = rawModelOutput.match(/```(?:json)?\s*([\s\S]*?)\s*```/) || rawModelOutput.match(/(\{[\s\S]*\})/);
-    if (jsonMatch) {
-      try {
-        parsed = JSON.parse(jsonMatch[1]);
-      } catch {
-        // Fallback: treat raw text as draft answer
-        parsed = { answer: rawModelOutput, cited_sources: [] };
-      }
-    } else {
-      parsed = { answer: rawModelOutput, cited_sources: [] };
+    return false;
+  }
+}
+
+export function validateAndFormatResponse(rawModelOutput, chunks) {
+  const abstain = () => ({ answer: ABSTENTION_MESSAGE, sources: [] });
+  if (typeof rawModelOutput !== 'string' || !Array.isArray(chunks)) return abstain();
+
+  let parsed;
+  try {
+    const fenced = rawModelOutput.trim().match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
+    parsed = JSON.parse(fenced ? fenced[1] : rawModelOutput);
+  } catch {
+    return abstain();
+  }
+  if (!parsed || typeof parsed.answer !== 'string' || !Array.isArray(parsed.cited_sources)) return abstain();
+  const answer = parsed.answer.trim();
+  if (!answer || /could(?:n't| not) verify that from the currently indexed olake sources/i.test(answer)) return abstain();
+
+  // Conservative structural validation, NOT semantic entailment.
+  // Reject the entire answer when any sentence/line lacks a trailing citation.
+  // Version numbers (e.g. 5.7) are not sentence boundaries.
+  if (/```|https?:\/\/|\[\d+\]|\]\(/i.test(answer)) return abstain();
+  const units = answer.split(/\n+|(?<=[.!?])\s+/).map(unit => unit.trim()).filter(Boolean);
+  const inlineIds = new Set();
+  for (const unit of units) {
+    if (!/(?:\[S\d+\]\s*)+[.!?]?$/.test(unit)) return abstain();
+    const markers = [...unit.matchAll(/\[S([^\]]*)\]/g)];
+    if (!markers.length || !unit.replace(/\[S\d+\]/g, '').replace(/[^\p{L}\p{N}]/gu, '')) return abstain();
+    for (const [, number] of markers) {
+      if (!/^[1-9]\d*$/.test(number) || !isCorpusUrl(chunks[Number(number) - 1]?.url)) return abstain();
+      inlineIds.add('S' + number);
     }
   }
 
-  let draftAnswer = (parsed.answer || '').trim();
-  if (!draftAnswer) {
-    return {
-      answer: ABSTENTION_MESSAGE,
-      sources: []
-    };
+  const listed = new Set(parsed.cited_sources);
+  if (listed.size !== inlineIds.size || [...listed].some(id => typeof id !== 'string' || !inlineIds.has(id))) return abstain();
+
+  const sources = [];
+  const numbers = new Map();
+  for (const id of [...inlineIds].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))) {
+    const url = chunks[Number(id.slice(1)) - 1].url;
+    if (!sources.includes(url)) sources.push(url);
+    numbers.set(id, sources.indexOf(url) + 1);
   }
-
-  // Check if answer is an abstention
-  if (draftAnswer.toLowerCase().includes("couldn't verify that from the currently indexed olake sources") ||
-      draftAnswer.toLowerCase().includes("could not verify that from the currently indexed olake sources")) {
-    return {
-      answer: ABSTENTION_MESSAGE,
-      sources: []
-    };
-  }
-
-  // Build map of valid source IDs to chunks: S1 -> chunks[0], etc.
-  const validChunkMap = new Map();
-  chunks.forEach((chunk, idx) => {
-    validChunkMap.set(`S${idx + 1}`, chunk);
-  });
-
-  // Extract cited IDs from both the cited_sources array and inline regex
-  const citedIdsSet = new Set();
-
-  if (Array.isArray(parsed.cited_sources)) {
-    for (const id of parsed.cited_sources) {
-      const cleanId = String(id).replace(/[\[\]]/g, '').trim();
-      if (validChunkMap.has(cleanId)) {
-        citedIdsSet.add(cleanId);
-      }
-    }
-  }
-
-  // Also check inline mentions in draftAnswer: [S1], [S2], etc.
-  const inlineMatches = draftAnswer.match(/\[S(\d+)\]/g) || [];
-  for (const m of inlineMatches) {
-    const cleanId = m.slice(1, -1);
-    if (validChunkMap.has(cleanId)) {
-      citedIdsSet.add(cleanId);
-    }
-  }
-
-  // If no valid citations could be verified, check if answer claims specific technical facts
-  if (citedIdsSet.size === 0) {
-    // If the model didn't cite anything valid, return abstention for safety
-    return {
-      answer: ABSTENTION_MESSAGE,
-      sources: []
-    };
-  }
-
-  // Order cited IDs numerically (S1, S2, ...)
-  const orderedCitedIds = Array.from(citedIdsSet).sort((a, b) => {
-    const numA = parseInt(a.slice(1), 10);
-    const numB = parseInt(b.slice(1), 10);
-    return numA - numB;
-  });
-
-  // Map to unique URLs and assign stable numbered citations [1], [2]
-  const finalSources = [];
-  const urlToNumber = new Map();
-  const idToNumber = new Map();
-
-  for (const id of orderedCitedIds) {
-    const chunk = validChunkMap.get(id);
-    const url = chunk.url;
-    if (!urlToNumber.has(url)) {
-      finalSources.push(url);
-      urlToNumber.set(url, finalSources.length); // 1-based index
-    }
-    idToNumber.set(id, urlToNumber.get(url));
-  }
-
-  // Replace [S1], [S2] with [1], [2]
-  let formattedAnswer = draftAnswer;
-  for (const [id, num] of idToNumber.entries()) {
-    const regex = new RegExp(`\\[${id}\\]`, 'g');
-    formattedAnswer = formattedAnswer.replace(regex, `[${num}]`);
-  }
-
-  // Strip any remaining invalid source markers (e.g., [S99]) that weren't in context
-  formattedAnswer = formattedAnswer.replace(/\[S\d+\]/g, '');
-
-  return {
-    answer: formattedAnswer.trim(),
-    sources: finalSources
-  };
+  return { answer: answer.replace(/\[(S\d+)\]/g, (_, id) => '[' + numbers.get(id) + ']'), sources };
 }

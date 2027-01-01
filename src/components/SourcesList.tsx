@@ -27,7 +27,7 @@ export function SourcesList({ sources }) {
     <div className="mt-4 border-t border-border/50 pt-3">
       <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
         <BookOpen className="size-3.5 text-primary" />
-        <span>Verified Sources ({sources.length})</span>
+        <span>Retrieved References ({sources.length})</span>
       </div>
       <div className="flex flex-col gap-1.5">
         {sources.map((url, idx) => {

@@ -132,13 +132,14 @@ function renderInline(text, sources = []) {
             target="_blank"
             rel="noopener noreferrer"
             className="citation-link"
+            aria-label={`Open retrieved source ${num}; check the claim against this reference`}
             title={`Retrieved source: ${targetUrl}`}
           >
             [{num}]
           </a>
         ) : (
-          <span key={match.index} className="citation-link">
-            [{num}]
+          <span key={match.index} title="Source not available">
+            [source unavailable]
           </span>
         )
       );
