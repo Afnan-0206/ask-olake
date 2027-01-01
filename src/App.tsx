@@ -1083,10 +1083,10 @@ export function App() {
                             <div className="mb-2 flex items-center justify-between text-[11px] font-medium text-purple-700">
                               <span className="flex items-center gap-1.5">
                                 <Atom className="size-3.5 text-purple-600" />
-                                <span>Deeper Research Evaluation</span>
+                                <span>Retrieved documentation</span>
                               </span>
                               <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] text-purple-700">
-                                Grounded in 2,454 chunks
+                                Candidates, not verified claims
                               </span>
                             </div>
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -1105,7 +1105,7 @@ export function App() {
                                 >
                                   <div className="flex items-center justify-between font-semibold text-zinc-800">
                                     <span className="truncate pr-1" title={b.title}>{b.title}</span>
-                                    {b.score && <span className="text-purple-600 font-bold shrink-0">{b.score}%</span>}
+
                                   </div>
                                   <div className="mt-1 line-clamp-2 text-[10px] text-zinc-500 leading-snug">{b.note}</div>
                                 </div>
@@ -1121,7 +1121,7 @@ export function App() {
                               <div className="flex size-5 items-center justify-center rounded-full bg-purple-100 text-purple-600">
                                 <Sparkles className="size-2.5" />
                               </div>
-                              <span className="text-xs font-semibold text-zinc-800">ask-olake Verified Answer</span>
+                              <span className="text-xs font-semibold text-zinc-800">{m.sources?.length ? 'Answer with references' : 'No verified answer'}</span>
                             </div>
                             <button
                               type="button"
